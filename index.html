@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hub Multi-IA Rymuro (GitHub Cloud)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: #060913; color: #f1f5f9; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+    h1 { color: #00f0ff; font-size: 1.3rem; }
+    .pill { align-self: flex-start; padding: 6px 14px; border-radius: 99px; background: #00ff881a; border: 1.5px solid #00ff88; color: #00ff88; font-size: 0.74rem; font-weight: 800; }
+    .box { background: #0f1626; border: 1.5px solid #00f0ff66; border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 11px; }
+    .box.roxo { border-color: #a855f788; }
+    input { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid #334155; background: #090d1a; color: #fff; font-size: 0.88rem; }
+    button { padding: 12px; border-radius: 10px; border: none; background: #00f0ff; color: #060913; font-weight: 800; font-size: 0.9rem; cursor: pointer; }
+    .item-ok { display: flex; justify-content: space-between; align-items: center; background: #090d1a; border: 1.5px solid #00ff8888; border-radius: 10px; padding: 11px 13px; }
+    .nome-ia { font-weight: 800; font-size: 0.92rem; color: #f8fafc; }
+    .badge-ok { color: #00ff88; font-weight: 800; font-size: 0.82rem; }
+    .btn-mini { padding: 5px 10px; font-size: 0.72rem; background: #1e293b; color: #94a3b8; border-radius: 7px; margin-left: 8px; }
+    .vazio { font-size: 0.84rem; color: #94a3b8; background: #090d1a; padding: 12px; border-radius: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Hub Multi-IA Rymuro (GitHub)</h1>
+  <div class="pill">● HOSPEDADO 24H NO GITHUB PAGES</div>
+
+  <div class="box">
+    <strong>1. Conectar Chaves API (Sincronizado via GitHub)</strong>
+    <div id="listaInputs" style="display:flex;flex-direction:column;gap:10px"></div>
+    <button id="btnSalvar" onclick="gerarComando()">GERAR SINCRONIZACAO GITHUB</button>
+    <div id="msg" style="font-size:0.82rem;color:#00ff88;word-break:break-all"></div>
+  </div>
+
+  <div class="box roxo">
+    <strong>2. IAs Conectadas no Claude Code</strong>
+    <div id="listaConectadas" style="display:flex;flex-direction:column;gap:9px"></div>
+  </div>
+
+  <script>
+    const PROVEDORES = [
+      { id: 'gemini', nome: 'Google Gemini', placeholder: 'Cole sua Chave Gemini API (AIza...)' },
+      { id: 'openai', nome: 'OpenAI / ChatGPT', placeholder: 'Cole sua Chave OpenAI API (sk-proj-...)' },
+      { id: 'groq', nome: 'Groq (Llama / Qwen)', placeholder: 'Cole sua Chave Groq API (gsk_...)' },
+      { id: 'openrouter', nome: 'OpenRouter Multi-Model', placeholder: 'Cole sua Chave OpenRouter API (sk-or-...)' }
+    ];
+
+    let conectados = [];
+    let editando = {};
+
+    function renderizar() {
+      const box1 = document.getElementById('listaInputs');
+      const box2 = document.getElementById('listaConectadas');
+      box1.innerHTML = '';
+      box2.innerHTML = '';
+      let temInputVisivel = false;
+
+      PROVEDORES.forEach(p => {
+        const ativo = conectados.includes(p.id) && !editando[p.id];
+        if (ativo) {
+          box1.innerHTML += `
+            <div class="item-ok">
+              <span class="nome-ia">${p.nome}</span>
+              <div>
+                <span class="badge-ok">● CONECTADA</span>
+                <button class="btn-mini" onclick="editar('${p.id}')">Trocar</button>
+              </div>
+            </div>`;
+        } else {
+          temInputVisivel = true;
+          box1.innerHTML += `<input id="inp_${p.id}" placeholder="${p.placeholder}">`;
+        }
+      });
+
+      document.getElementById('btnSalvar').style.display = temInputVisivel ? 'block' : 'none';
+
+      if (conectados.length === 0) {
+        box2.innerHTML = '<div class="vazio">Nenhuma IA conectada ainda. Adicione uma chave acima ou rode claude-hub-sync no Termux.</div>';
+      } else {
+        PROVEDORES.filter(p => conectados.includes(p.id)).forEach(p => {
+          box2.innerHTML += `
+            <div class="item-ok">
+              <span class="nome-ia">${p.nome}</span>
+              <span class="badge-ok">● CONECTADA NO CLAUDE</span>
+            </div>`;
+        });
+      }
+    }
+
+    function editar(id) {
+      editando[id] = true;
+      renderizar();
+    }
+
+    function gerarComando() {
+      let args = [];
+      PROVEDORES.forEach(p => {
+        const el = document.getElementById('inp_' + p.id);
+        if (el && el.value.trim()) {
+          args.push(`${p.id}="${el.value.trim()}"`);
+          if (!conectados.includes(p.id)) conectados.push(p.id);
+        }
+      });
+      if (args.length === 0) {
+        msg.textContent = 'Cole pelo menos uma chave primeiro.';
+        return;
+      }
+      editando = {};
+      renderizar();
+      const cmd = `${args.join(' ')} claude-hub-sync`;
+      navigator.clipboard?.writeText(cmd).catch(() => {});
+      msg.textContent = 'Comando copiado! Cole no Termux para gravar na nuvem: ' + cmd;
+    }
+
+    fetch('status-ias.json?t=' + Date.now())
+      .then(r => r.json())
+      .then(d => { conectados = d.conectados || []; renderizar(); })
+      .catch(() => renderizar());
+  </script>
+</body>
+</html>
